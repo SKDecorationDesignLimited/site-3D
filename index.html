@@ -70,8 +70,8 @@ const valid=v=>v&&v.v===1&&Array.isArray(v.walls)&&v.walls.length===4&&v.walls.e
 function clean(v){const s=blank();s.example=!!v.example;s.name=String(v.name||'');for(const k of['H','diag','diag2'])s[k]=num(v[k]);
 const u=n=>Math.min(1,Math.max(0,+n||0));
 v.walls.forEach((a,i)=>{const b=s.walls[i];b.w=num(a.w);if(typeof a.photo==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a.photo)){b.photo=a.photo;b.pw=num(a.pw)||1;b.ph=num(a.ph)||1}
-b.els=a.els.filter(e=>TYPES[e.t]).map(e=>({id:uid(),t:e.t,x:num(e.x),w:num(e.w),z:num(e.z),h:num(e.h),d:num(e.d),swing:e.swing==='R'?'R':'L',box:Array.isArray(e.box)?e.box.slice(0,4).map(u):null}));
-b.lines=a.lines.map(l=>({id:uid(),k:['w','h','n'].includes(l.k)?l.k:'n',v:num(l.v),p:(l.p||[0,0,0,0]).slice(0,4).map(u)}))});return s}
+const ids=new Map();b.els=a.els.filter(e=>TYPES[e.t]).map(e=>({id:(ids.set(e.id,uid()),ids.get(e.id)),t:e.t,x:num(e.x),w:num(e.w),z:num(e.z),h:num(e.h),d:num(e.d),swing:e.swing==='R'?'R':'L',box:Array.isArray(e.box)?e.box.slice(0,4).map(u):null}));
+b.lines=a.lines.map(l=>({id:uid(),k:['w','h','n'].includes(l.k)?l.k:l.k==='f'&&ids.has(l.el)&&['x','w','z','h','d'].includes(l.f)?'f':'n',el:ids.get(l.el)||null,f:['x','w','z','h','d'].includes(l.f)?l.f:null,v:num(l.v),p:(l.p||[0,0,0,0]).slice(0,4).map(u)}))});return s}
 
 /* geometry: corners clockwise seen from above, y down */
 function circ(a,r0,b,r1){const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy);if(!d||d>r0+r1||d<Math.abs(r0-r1))return null;
@@ -85,6 +85,7 @@ const notes=[];if(!S.diag){notes.push('未量對角線，假設牆 A 與牆 B �
 if(S.diag2){const calc=Math.round(Math.hypot(P3[0]-P1[0],P3[1]-P1[1])),df=Math.round(S.diag2-calc);notes.push('對角線 2 推算 '+calc+'，實量 '+S.diag2+'，相差 '+df+' mm'+(Math.abs(df)>15?'，請覆尺。':'。'))}
 return{P:[P0,P1,P2,P3],notes}}
 function frame(P,i){const a=P[i],b=P[(i+1)%4],L=Math.hypot(b[0]-a[0],b[1]-a[1]),t=[(b[0]-a[0])/L,(b[1]-a[1])/L],n=[-t[1],t[0]];return{a,L,t,n,at:(x,o=0)=>[a[0]+t[0]*x+n[0]*o,a[1]+t[1]*x+n[1]*o]}}
+const LABEL=(e,k)=>({x:POINT(e.t)?'距左（中心）':'距左',w:'闊',z:POINT(e.t)?'離地（中心）':'底部離地',h:'高',d:'凸出深度'}[k]);
 const need=e=>POINT(e.t)?['x','z']:e.t==='beam'||e.t==='column'?['x','w','z','h','d']:['x','w','z','h'];
 const full=e=>need(e).every(k=>e[k]!=null);
 function problems(){const out=[];S.walls.forEach((w,i)=>w.els.forEach(e=>{const n='牆 '+W[i]+' '+TYPES[e.t];if(!full(e))out.push(n+'：尺寸未齊，未畫入圖。');else if(w.w&&e.x+(e.w||0)>w.w)out.push(n+'：超出牆闊。');else if(S.H&&e.z+(e.h||0)>S.H)out.push(n+'：超出房高。')}));return out}
@@ -178,7 +179,7 @@ function overlay(){const w=S.walls[wi];if(!w.photo)return'';const X=w.pw,Y=w.ph,
 const tx=(x,y,s,c)=>`<text x="${x}" y="${y}" font-size="${u*17}" font-weight="700" text-anchor="middle" fill="${c}" stroke="#fff" stroke-width="${u*4}" paint-order="stroke">${esc(s)}</text>`;
 for(const e of w.els)if(e.box){const[a,b,c,d]=e.box;o+=`<rect x="${a*X}" y="${b*Y}" width="${(c-a)*X}" height="${(d-b)*Y}" fill="none" stroke="#00a3ad" stroke-width="${u*3}"/>`+tx((a+c)/2*X,(b+d)/2*Y,TYPES[e.t]+(POINT(e.t)?' '+(e.x??'?')+'/高'+(e.z??'?'):' '+(e.w??'?')+'×'+(e.h??'?')),'#00656c')}
 for(const l of w.lines){const[a,b,c,d]=l.p,x1=a*X,y1=b*Y,x2=c*X,y2=d*Y,an=Math.atan2(y2-y1,x2-x1);let s='';for(const[x,y,q]of[[x1,y1,an],[x2,y2,an+Math.PI]])s+=`M${x+Math.cos(q-.4)*u*14} ${y+Math.sin(q-.4)*u*14}L${x} ${y}L${x+Math.cos(q+.4)*u*14} ${y+Math.sin(q+.4)*u*14}`;
-const v=l.k==='w'?w.w:l.k==='h'?S.H:l.v;o+=`<path d="M${x1} ${y1}L${x2} ${y2}${s}" fill="none" stroke="#e5342a" stroke-width="${u*3}"/>`+tx((x1+x2)/2,(y1+y2)/2-u*6,v??'?','#c2271c')}
+const v=l.k==='w'?w.w:l.k==='h'?S.H:l.k==='f'?w.els.find(e=>e.id===l.el)?.[l.f]:l.v;o+=`<path d="M${x1} ${y1}L${x2} ${y2}${s}" fill="none" stroke="#e5342a" stroke-width="${u*3}"/>`+tx((x1+x2)/2,(y1+y2)/2-u*6,v??'?','#c2271c')}
 for(const p of pts)o+=`<circle cx="${p[0]*X}" cy="${p[1]*Y}" r="${u*7}" fill="#e5342a"/>`;return`<svg viewBox="0 0 ${X} ${Y}">${o}</svg>`}
 const refresh=()=>{const s=$('.photo svg');if(s)s.outerHTML=overlay();const p=$('#probs');if(p)p.innerHTML=probHTML()};
 const probHTML=()=>{const g=geom();return[...(g.err?[g.err]:g.notes),...problems()].map(esc).join('<br>')};
@@ -187,12 +188,12 @@ const hint=mode==='box'?(pts.length?'再點物件的對角位置':'點物件的�
 let h=`<div class="card"><h2>房間資料</h2><div class="grid"><label>房間名稱<input data-s="name" value="${esc(S.name)}"></label>${field('房高',S.H,'data-s="H"')}${field('對角線 1（A左角→B右角）',S.diag,'data-s="diag"')}${field('對角線 2（選填，A右角→C右角）',S.diag2,'data-s="diag2"')}</div></div>
 <div class="row">${[0,1,2,3].map(i=>`<button data-w="${i}" class="${i===wi?'on':''}" style="flex:1">牆 ${W[i]}${S.walls[i].w?' ✓':''}</button>`).join('')}</div>
 <div class="card"><p class="mute">站在房中面向牆 ${W[wi]}。${wi?'由上一面牆向右轉。':'建議由入門對面那面牆開始，之後向右轉拍 B、C、D。'}所有「距左」都由你看到的左邊牆角量起。</p>
-${field('牆 '+W[wi]+' 闊度',w.w,'data-ww')}<label>${w.photo?'更換相片':'拍照或揀相片'}<input type="file" accept="image/*" id="file"></label>`;
+${field('牆 '+W[wi]+' 闊度',w.w,'data-ww')}<div class="grid"><label>${w.photo?'重新拍照':'拍照'}<input type="file" accept="image/*" capture="environment" id="cam"></label><label>從相簿揀<input type="file" accept="image/*" id="file"></label></div>`;
 if(w.photo)h+=`<div class="row"><button data-m="box" class="${mode==='box'?'on':''}">框出門窗等</button><button data-m="line" class="${mode==='line'?'on':''}">畫尺寸線</button>${w.lines.length?'<button id="undo">刪最後一條線</button>':''}</div>${hint?`<p class="warn">${hint}</p>`:''}<div class="photo"><img src="${w.photo}" alt="牆 ${W[wi]} 相片">${overlay()}</div>`;
-if(pend==='line')h+=`<label>這條線的尺寸（mm）<input id="nv" type="number" inputmode="numeric" min="0"></label><div class="row"><b>量的是：</b><button data-k="w">牆闊</button><button data-k="h">房高</button><button data-k="n">其他</button></div>`;
+if(pend==='line'){const n={};h+=`<label>這條線的尺寸（mm）<input id="nv" type="number" inputmode="numeric" min="0"></label><label>填入哪一格<select id="target"><option value="w">牆 ${W[wi]} 闊度</option><option value="h">房高</option>${w.els.map(e=>{n[e.t]=(n[e.t]||0)+1;return need(e).map(k=>`<option value="${e.id}:${k}">${TYPES[e.t]} ${n[e.t]}：${LABEL(e,k)}</option>`).join('')}).join('')}<option value="n">其他（只在相片上顯示）</option></select></label><div class="row"><button class="pri" id="apply">確定</button><button id="cancel">取消</button></div><p class="mute">要填門窗的尺寸，先用「框出門窗等」新增物件。</p>`}
 if(pend==='box')h+=`<div class="row"><b>框住的是：</b>${Object.entries(TYPES).map(([k,v])=>`<button data-add="${k}">${v}</button>`).join('')}</div>`;
 h+=`</div><div class="card"><h2>牆 ${W[wi]} 的物件</h2>`;
-for(const e of w.els){h+=`<div class="el"><div class="row" style="justify-content:space-between"><b>${TYPES[e.t]}</b><button data-del="${e.id}">刪除</button></div><div class="grid">${need(e).map(k=>field({x:POINT(e.t)?'距左（中心）':'距左',w:'闊',z:POINT(e.t)?'離地（中心）':'底部離地',h:'高',d:'凸出深度'}[k],e[k],`data-e="${e.id}" data-f="${k}"`)).join('')}${e.t==='door'?`<label>鉸位<select data-e="${e.id}" data-f="swing"><option value="L">左</option><option value="R"${e.swing==='R'?' selected':''}>右</option></select></label>`:''}</div></div>`}
+for(const e of w.els){h+=`<div class="el"><div class="row" style="justify-content:space-between"><b>${TYPES[e.t]}</b><button data-del="${e.id}">刪除</button></div><div class="grid">${need(e).map(k=>field(LABEL(e,k),e[k],`data-e="${e.id}" data-f="${k}"`)).join('')}${e.t==='door'?`<label>鉸位<select data-e="${e.id}" data-f="swing"><option value="L">左</option><option value="R"${e.swing==='R'?' selected':''}>右</option></select></label>`:''}</div></div>`}
 h+=`<div class="row"><span class="mute">不經相片新增：</span>${Object.entries(TYPES).map(([k,v])=>`<button data-add="${k}" data-nobox="1">＋${v}</button>`).join('')}</div></div><p class="warn" id="probs">${probHTML()}</p>`;return h}
 function render(){$('#ex').hidden=!S.example;$('#tabs').innerHTML=['拍照標註','平面圖','立面圖','3D','匯出'].map((t,i)=>`<button data-t="${i}" class="${i===tab?'on':''}">${t}</button>`).join('');
 const g=geom(),V=$('#view');let h='';
@@ -210,9 +211,13 @@ if(!t)return;const d=t.dataset;
 if(d.t){tab=+d.t;reset();render();scrollTo(0,0)}
 else if(d.w){wi=+d.w;reset();render()}
 else if(d.m){const m=mode===d.m?null:d.m;reset();mode=m;render()}
-else if(d.k){const v=num($('#nv').value);if(v==null&&(d.k==='n'||!(d.k==='w'?w.w:S.H))){$('#msg').textContent='請先輸入尺寸數值。';return}$('#msg').textContent='';if(v&&d.k==='w')w.w=v;if(v&&d.k==='h')S.H=v;w.lines.push({id:uid(),k:d.k,v,p:[...pts[0],...pts[1]]});reset();save();render()}
+else if(t.id==='cancel'){reset();render()}
+else if(t.id==='apply'){let v=num($('#nv').value);const to=$('#target').value,[id,f]=to.split(':'),e=f&&w.els.find(e=>e.id===id),cur=e?e[f]:to==='w'?w.w:to==='h'?S.H:null;
+if(v==null)v=cur;if(v==null||((to==='w'||to==='h')&&!v)){$('#msg').textContent='請先輸入尺寸數值。';return}$('#msg').textContent='';
+if(e)e[f]=v;else if(to==='w')w.w=v;else if(to==='h')S.H=v;
+w.lines.push({id:uid(),k:e?'f':to,el:e?id:null,f:e?f:null,v,p:[...pts[0],...pts[1]]});reset();save();render()}
 else if(d.add){let box=null;if(!d.nobox&&pts.length===2){const[[a,b],[c,e]]=pts;box=[Math.min(a,c),Math.min(b,e),Math.max(a,c),Math.max(b,e)]}w.els.push({id:uid(),t:d.add,x:null,w:null,z:d.add==='door'?0:null,h:null,d:null,swing:'L',box});reset();save();render()}
-else if(d.del){w.els=w.els.filter(e=>e.id!==d.del);save();render()}
+else if(d.del){w.els=w.els.filter(e=>e.id!==d.del);w.lines=w.lines.filter(l=>l.el!==d.del);save();render()}
 else if(t.id==='undo'){w.lines.pop();save();render()}
 else if(t.id==='start'){S=blank();tab=0;wi=0;reset();save();render()}
 else if(t.id==='clear'){$('#confirm').hidden=false;scrollTo(0,0)}
@@ -223,7 +228,7 @@ else if(t.id==='xzip'){const g=geom(),dr=[['plan',plan(g)],...[0,1,2,3].map(i=>[
 document.addEventListener('input',ev=>{const t=ev.target,d=t.dataset,w=S.walls[wi];
 if(d.s)S[d.s]=d.s==='name'?t.value:num(t.value)||null;else if('ww'in d)w.w=num(t.value)||null;else if(d.e){const e=w.els.find(e=>e.id===d.e);if(!e)return;e[d.f]=d.f==='swing'?t.value:num(t.value)}else return;save();refresh()});
 document.addEventListener('change',ev=>{const t=ev.target,f=t.files&&t.files[0];
-if(t.id==='file'&&f){const i=wi,url=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const w=S.walls[i];w.photo=c.toDataURL('image/jpeg',.82);w.pw=c.width;w.ph=c.height;w.lines=[];w.els.forEach(e=>e.box=null);URL.revokeObjectURL(url);reset();save();render()};im.onerror=()=>{$('#msg').textContent='讀不到這張相片，請改用 JPEG。'};im.src=url}
+if((t.id==='file'||t.id==='cam')&&f){const i=wi,url=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const w=S.walls[i];w.photo=c.toDataURL('image/jpeg',.82);w.pw=c.width;w.ph=c.height;w.lines=[];w.els.forEach(e=>e.box=null);URL.revokeObjectURL(url);reset();save();render()};im.onerror=()=>{$('#msg').textContent='讀不到這張相片，請改用 JPEG。'};im.src=url}
 if(t.id==='restore'&&f)f.text().then(s=>{const v=JSON.parse(s);if(!valid(v))throw 0;S=clean(v);save();tab=0;reset();render()}).catch(()=>{$('#msg').textContent='這不是本 App 的備份檔。'})});
 addEventListener('resize',()=>{if(tab===3)render()});
 render();load();
