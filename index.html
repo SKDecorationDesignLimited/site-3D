@@ -68,7 +68,7 @@ canvas{width:100%;aspect-ratio:4/3;background:#fff;border-radius:8px;touch-actio
 <nav class="tabs" id="tabs"></nav>
 <div id="msg" class="warn" role="status"></div>
 <div id="view" style="display:flex;flex-direction:column;gap:12px"></div>
-<p class="mute" style="text-align:center">Site 3D · App Version v7</p>
+<p class="mute" style="text-align:center">Site 3D · App Version v9</p>
 </main>
 <div id="editor" hidden>
 <div class="ebar"><button id="edclose" class="pri">✓ 完成</button><button id="edundo">↶ 復原</button><button id="zout" aria-label="縮小">－</button><button id="zin" aria-label="放大">＋</button><button id="edfit">全圖</button><b id="edtitle"></b></div>
@@ -199,7 +199,7 @@ function svg(d){const vb=bounds(d),u=Math.max(vb[2],vb[3])/700;return`<svg xmlns
 /* exports */
 function dxf(list){let o='0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n9\n$MEASUREMENT\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n',ox=0;const uni=s=>s.replace(/[^\x20-\x7e]/g,c=>'\\U+'+c.charCodeAt(0).toString(16).toUpperCase().padStart(4,'0'));
 for(const{d,layer}of list){const vb=bounds(d),X=x=>(x-vb[0]+ox).toFixed(1),Y=y=>(vb[1]+vb[3]-y).toFixed(1);
-for(const p of d.p){const L=p.k==='t'?layer+'_TEXT':p.c==='#c2271c'?layer+'_DIM':layer;
+for(const p of d.p){const L=p.k==='t'||p.txt?layer+'_TEXT':p.c==='#c2271c'?layer+'_DIM':layer;
 o+=p.k==='l'?`0\nLINE\n8\n${L}\n10\n${X(p.a[0])}\n20\n${Y(p.a[1])}\n11\n${X(p.b[0])}\n21\n${Y(p.b[1])}\n`:`0\nTEXT\n8\n${L}\n10\n${X(p.at[0])}\n20\n${Y(p.at[1])}\n40\n${p.size.toFixed(0)}\n1\n${uni(p.s)}\n50\n${(-p.rot).toFixed(1)}\n72\n1\n73\n2\n11\n${X(p.at[0])}\n21\n${Y(p.at[1])}\n`}ox+=vb[2]+800}
 return o+'0\nENDSEC\n0\nEOF\n'}
 const boxPts=(f,e)=>{const c=[[e.x,0],[e.x+e.w,0],[e.x+e.w,e.d],[e.x,e.d]].map(([x,o])=>f.at(x,o));const lo=c.map(p=>[...p,e.z]),hi=c.map(p=>[...p,e.z+e.h]);return[lo,hi,...[0,1,2,3].map(i=>[lo[i],lo[(i+1)%4],hi[(i+1)%4],hi[i]])]};
@@ -243,10 +243,19 @@ const HOWTO=`SketchUp 匯入方法
 3. 檔案類型選 COLLADA (*.dae)，揀 room.dae
 4. 看不到模型時按 Zoom Extents
 
-2D 圖紙 room.dxf（平面圖及立面圖）
+2D 圖紙 room_SketchUp.dxf（平面圖及立面圖，尺寸數字是線條，標籤用英文）
+AutoCAD 請用 room_CAD.dxf（可編輯文字）
 1. File > Import，檔案類型選 AutoCAD (*.dwg, *.dxf)
 2. 按 Options（選項），Units 選 Millimeters（毫米），才按匯入
 `;
+/* SketchUp drops DXF TEXT, so for it the labels are drawn as line strokes */
+const GLY=Object.fromEntries(`0:00 40 46 06 00 46|1:15 26 20;10 30|2:05 16 36 45 44 00 40|3:06 46 23 42 41 30 10 01|4:30 36 02 42|5:46 06 03 33 42 41 30 00|6:36 16 05 01 10 30 41 42 33 03|7:06 46 10|8:13 04 05 16 36 45 44 33 13 02 01 10 30 41 42 33|9:10 30 41 45 36 16 05 04 13 43|A:00 04 26 44 40;02 42|B:00 06 36 45 44 33 03;33 42 41 30 00|C:45 36 16 05 01 10 30 41|D:00 06 26 44 42 20 00|E:46 06 00 40;03 33|F:46 06 00;03 33|G:45 36 16 05 01 10 30 41 43 23|H:00 06;40 46;03 43|I:10 30;20 26;16 36|J:46 41 30 10 01|K:00 06;46 02;13 40|L:06 00 40|M:00 06 23 46 40|N:00 06 40 46|O:10 01 05 16 36 45 41 30 10|P:00 06 36 45 44 33 03|Q:10 01 05 16 36 45 41 30 10;22 40|R:00 06 36 45 44 33 03;23 40|S:45 36 16 05 04 13 33 42 41 30 10 01|T:06 46;26 20|U:06 01 10 30 41 46|V:06 20 46|W:06 10 23 30 46|X:00 46;06 40|Y:06 23 46;23 20|Z:06 46 00 40|x:01 34;04 31|-:13 33|+:13 33;21 25|.:20 21|/:00 46|°:15 26 35 24 15`.split('|').map(g=>{const i=g.indexOf(':');return[g.slice(0,i),g.slice(i+1).split(';').map(l=>l.split(' ').map(p=>[+p[0],+p[1]]))]}));
+const ENG=[['柱／凸位','COLUMN'],['天花高','CH '],['立面','ELEVATION'],['凸出','DEPTH'],['離地','H'],['插座','SOCKET'],['開關','SWITCH'],['網絡','DATA'],['電視','TV'],['電話','TEL'],['其他','OTHER'],['單位','SOCKET'],['雙位','2-SOCKET'],['喉位','PIPE'],['牆','WALL'],['門','DOOR'],['窗','WINDOW'],['樑','BEAM'],['柱','COL'],['單','S'],['雙','S2'],['喉','P'],['凸',' D'],['×','x'],['–','-']];
+function strokes(q){let t=ENG.reduce((s,[a,b])=>s.split(a).join(b),q.s);t=[...t].map(c=>GLY[c]?c:GLY[c.toUpperCase()]?c.toUpperCase():' ').join('').replace(/\s+/g,' ').trim();
+const h=q.size*.7,k=h/6,adv=h*.85,wid=t.length*adv-(adv-4*k),r=q.rot*Math.PI/180,cs=Math.cos(r),sn=Math.sin(r),out=[];
+const at=(u,v)=>[q.at[0]+u*cs+v*sn,q.at[1]+u*sn-v*cs];
+[...t].forEach((c,i)=>{for(const l of GLY[c]||[])for(let n=1;n<l.length;n++){const m=p=>at(i*adv+p[0]*k-wid/2,p[1]*k-h/2);out.push({k:'l',a:m(l[n-1]),b:m(l[n]),c:q.c,txt:1})}});return out}
+const forSketchUp=d=>({p:d.p.flatMap(q=>q.k==='t'?strokes(q):[q])});
 const CRC=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function zip(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;const h=a=>{const b=new DataView(new ArrayBuffer(a.reduce((s,[n])=>s+n,0)));let i=0;for(const[n,v]of a){n===2?b.setUint16(i,v,true):b.setUint32(i,v,true);i+=n}return new Uint8Array(b.buffer)};
 for(const[name,str]of files){const n=enc.encode(name),data=typeof str==='string'?enc.encode(str):str;let c=~0;for(const x of data)c=CRC[(c^x)&255]^(c>>>8);c=~c>>>0;
@@ -421,13 +430,39 @@ if(w.els.length)h+=`<div class="list"><div class="li head"><span>物件</span><s
 else h+=`<p class="mute">未有物件。${w.photo?'在「標示相片」內加標籤，或用下面按鈕直接輸入。':'用下面按鈕加入。'}</p>`;
 return h+`<div class="row">${Object.entries(TYPES).map(([k,v])=>`<button data-add="${k}">＋${v}</button>`).join('')}</div></div><p class="warn" id="probs">${probHTML()}</p>`}
 const bytes=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
-async function exportZip(){const files=[],g=geom();try{for(let i=0;i<4;i++)if(S.walls[i].photo){files.push(['photos/wall_'+W[i]+'.jpg',bytes(S.walls[i].photo)]);files.push(['photos/wall_'+W[i]+'_marked.jpg',bytes(await marked(i))])}}catch(e){$('#msg').textContent='相片處理失敗，請重試。';return}
-if(!g.err){const dr=[['plan',plan(g)],...[0,1,2,3].map(i=>['elevation_'+W[i],elevation(i)])];files.push(...dr.map(([n,d])=>[n+'.svg',svg(d)]),['room.dxf',dxf(dr.map(([n,d])=>({d,layer:n.toUpperCase()})))],['room.dae',dae(g)],['SketchUp匯入說明.txt',HOWTO])}
-if(!files.length){$('#msg').textContent='未有相片或完整尺寸可匯出。';return}give('site3d.zip',zip(files))}
+const b64=u8=>{let t='';for(let i=0;i<u8.length;i+=32768)t+=String.fromCharCode.apply(null,u8.subarray(i,i+32768));return btoa(t)};
+const README=`Site 3D 備份檔
+
+這一個 ZIP 就是完整備份。
+還原：在 Site 3D「匯出」頁 →「由備份還原」→ 直接揀這個 ZIP（不用解壓）。
+
+要看資料才解壓：
+  photos     原相，及 _marked 標註圖
+  drawings   平面圖、立面圖 (SVG)、AutoCAD 用 DXF
+  SketchUp   room.dae (3D)、room_SketchUp.dxf (2D)、匯入說明
+  data.json  還原用資料，請勿改動
+
+圖紙要量妥四面牆的闊度和高度才會生成。
+`;
+let busy=false;
+async function exportZip(){if(busy)return;busy=true;$('#msg').textContent='打包中…';try{const files=[['說明.txt',README]],g=geom(),data=JSON.parse(JSON.stringify(S));
+for(let i=0;i<4;i++)if(S.walls[i].photo){const n='photos/wall_'+W[i]+'.jpg';files.push([n,bytes(S.walls[i].photo)]);data.walls[i].photo=n;files.push(['photos/wall_'+W[i]+'_marked.jpg',bytes(await marked(i))])}
+files.push(['data.json',JSON.stringify(data)]);
+if(!g.err){const dr=[['plan',plan(g)],...[0,1,2,3].map(i=>['elevation_'+W[i],elevation(i)])];files.push(...dr.map(([n,d])=>['drawings/'+n+'.svg',svg(d)]),['drawings/room_CAD.dxf',dxf(dr.map(([n,d])=>({d,layer:n.toUpperCase()})))],['SketchUp/room.dae',dae(g)],['SketchUp/room_SketchUp.dxf',dxf(dr.map(([n,d])=>({d:forSketchUp(d),layer:n.toUpperCase()})))],['SketchUp/匯入說明.txt',HOWTO])}
+const d=new Date(),day=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),nm=S.name.replace(/[^\p{L}\p{N} _-]/gu,'').trim().replace(/ +/g,'_');
+$('#msg').textContent='';await give(['Site3D',nm,day].filter(Boolean).join('_')+'.zip',zip(files))}catch(e){$('#msg').textContent='打包失敗，請重試。'}finally{busy=false}}
+/* reads our ZIP, also one that was unzipped and zipped again (compressed, inside a folder) */
+async function unzip(file){const u=new Uint8Array(await file.arrayBuffer()),v=new DataView(u.buffer),dec=new TextDecoder();let e=u.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw 0;
+const m=new Map;let p=v.getUint32(e+16,true);for(let i=v.getUint16(e+10,true);i>0;i--){if(v.getUint32(p,true)!==0x02014b50)throw 0;const nl=v.getUint16(p+28,true),off=v.getUint32(p+42,true),start=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true);
+m.set(dec.decode(u.subarray(p+46,p+46+nl)),{method:v.getUint16(p+10,true),raw:u.subarray(start,start+v.getUint32(p+20,true))});p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true)}
+return{names:[...m.keys()],async get(n){const f=m.get(n);if(!f)throw 0;if(f.method===0)return f.raw;if(f.method!==8)throw 0;return new Uint8Array(await new Response(new Blob([f.raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}}}
+async function readBackup(f){const head=new Uint8Array(await f.slice(0,2).arrayBuffer());if(head[0]!==80||head[1]!==75)return JSON.parse(await f.text());
+const z=await unzip(f),key=z.names.find(n=>/(^|\/)data\.json$/.test(n)&&!n.startsWith('__MACOSX'));if(!key)throw 0;const root=key.slice(0,-9),v=JSON.parse(new TextDecoder().decode(await z.get(key)));
+for(const w of v.walls||[])if(w&&typeof w.photo==='string'&&w.photo.startsWith('photos/'))w.photo='data:image/jpeg;base64,'+b64(await z.get(root+w.photo));return v}
 function render(){$('#ex').hidden=!S.example;$('#tabs').innerHTML=['拍照標註','平面圖','立面圖','3D','匯出'].map((t,i)=>`<button data-t="${i}" class="${i===tab?'on':''}">${t}</button>`).join('');
 const g=geom(),V=$('#view');let h='';
 if(tab===0)h=capture();
-else if(tab===4)h=`<div class="card"><h2>匯出</h2>${dl?`${g.err?`<p class="warn">${esc(g.err)}（圖紙未能生成，仍可匯出相片）</p>`:''}<button class="pri" id="xzip">下載 ZIP（相片、3D 模型、圖紙）</button><p class="mute">SketchUp 3D：解壓後用 File → Import 開啟 <b>room.dae</b>。<br>2D 圖紙 room.dxf：匯入時在 Options 把 Units 設為 Millimeters。</p><button id="xbk">下載備份（連相片）</button>`:'<p class="mute">此畫面暫時不能下載檔案。請在 claude.ai 開啟此頁。</p>'}<label>由備份還原（會取代現有資料）<input type="file" accept=".json,application/json" id="restore"></label><button id="clear">清除，量另一間房</button><p class="mute">資料只存於這部手機的瀏覽器，不會自動同步。每日收工前請下載備份。</p></div>`;
+else if(tab===4)h=`<div class="card"><h2>匯出</h2>${dl?`${g.err?`<p class="warn">${esc(g.err)}（圖紙未能生成，仍可匯出相片）</p>`:''}<button class="pri" id="xzip">下載備份 ZIP（全部資料）</button><p class="mute">一個檔案包齊相片、標註、3D 及圖紙，亦可直接用來還原。<br>SketchUp：解壓後用 File → Import 開啟 <b>SketchUp</b> 資料夾內的 <b>room.dae</b>。</p>`:'<p class="mute">此畫面暫時不能下載檔案。請在 claude.ai 開啟此頁。</p>'}<label>由備份還原（會取代現有資料）<input type="file" accept=".zip,.json,application/zip,application/json" id="restore"></label><button id="clear">清除，量另一間房</button><p class="mute">資料只存於這部手機的瀏覽器，不會自動同步。每日收工前請下載備份。</p></div>`;
 else if(g.err)h=`<div class="card"><p class="warn">${esc(g.err)}</p><button data-t="0">返回填寫</button></div>`;
 else if(tab===1)h=`<div class="paper">${svg(plan(g))}</div><p class="warn">${probHTML()}</p>`;
 else if(tab===2)h=[0,1,2,3].map(i=>`<div class="paper">${svg(elevation(i))}</div>`).join('')+`<p class="warn">${probHTML()}</p>`;
@@ -462,7 +497,6 @@ else if(t.id==='start'){S=blank();tab=0;wi=0;save();render()}
 else if(t.id==='clear'){$('#confirm').hidden=false;scrollTo(0,0)}
 else if(t.id==='yes'){$('#confirm').hidden=true;S=blank();tab=0;wi=0;save();render()}
 else if(t.id==='no')$('#confirm').hidden=true;
-else if(t.id==='xbk')give('site3d-backup.json',JSON.stringify(S));
 else if(t.id==='xzip')exportZip()});
 document.addEventListener('input',ev=>{const t=ev.target,d=t.dataset,w=S.walls[wi];
 if(t.closest('#sheet'))return;
@@ -470,7 +504,7 @@ if(d.cr){const c=S.corners[+d.cr],o=d.k==='b'?'deg':'b';setV(c,d.k,t.value,false
 document.querySelectorAll('[data-wf]').forEach(x=>x.placeholder=PH(w,x.dataset.wf));if(cnrOpen)for(let i=0;i<4;i++){const m=$('#ang'+i);if(m)m.textContent=degText(i)}});
 document.addEventListener('change',ev=>{const t=ev.target,f=t.files&&t.files[0];
 if((t.id==='file'||t.id==='cam')&&f){const i=wi,url=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,2400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const w=S.walls[i];w.photo=c.toDataURL('image/jpeg',.82);w.pw=c.width;w.ph=c.height;w.lines=[];w.els.forEach(e=>e.pin=null);URL.revokeObjectURL(url);save();wi=i;render();openEditor(w.w&&w.hl&&w.hr?null:{k:'w'})};im.onerror=()=>{$('#msg').textContent='讀不到這張相片，請改用 JPEG。'};im.src=url}
-if(t.id==='restore'&&f)f.text().then(s=>{const v=JSON.parse(s);if(!valid(v))throw 0;S=clean(v);save();tab=0;reset();render()}).catch(()=>{$('#msg').textContent='這不是本 App 的備份檔。'})});
+if(t.id==='restore'&&f)readBackup(f).then(v=>{if(!valid(v))throw 0;S=clean(v);save();tab=0;reset();render();$('#msg').textContent='已由備份還原。'}).catch(()=>{$('#msg').textContent='這不是本 App 的備份檔，或檔案已損毀。'})});
 addEventListener('resize',()=>{if(tab===3)render()});
 render();load();
 </script>
