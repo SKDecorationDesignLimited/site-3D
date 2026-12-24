@@ -50,6 +50,8 @@ label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:2p
 #edact{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:8px;justify-content:center}#edact button:disabled{opacity:.55}
 #swatch{justify-content:center;gap:10px}#swatch .sw{width:28px;height:28px;padding:0;border-radius:50%;flex:none}#swatch .wd{width:36px;height:28px;padding:0 6px;flex:none}#swatch .wd i{display:block;background:var(--fg);border-radius:3px}
 #swatch button[aria-pressed=true]{outline:3px solid var(--fg);outline-offset:1px}#swatch .wd[aria-pressed=true]{background:var(--card);border-color:var(--line)}
+input[data-calc]{padding-inline:8px}.calc{display:flex;gap:6px;align-items:center;min-width:0}.calc .plus{flex:none;padding:1px 12px;color:var(--acc);font-weight:700;font-size:16px}
+.sum{font-size:12px;color:var(--acc);font-weight:700;min-height:1.3em;font-variant-numeric:tabular-nums}.parts{grid-column:1/-1;color:var(--mute);font-size:12px}
 #sheet{position:fixed;inset:0;z-index:30;background:#0009;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px 16px}
 #sheet form{width:100%;max-width:420px}#sheet .row button{flex:1}
 .list{display:flex;flex-direction:column}.li{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:6px;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:8px 2px;font-size:14px;align-items:center;font-variant-numeric:tabular-nums}
@@ -64,7 +66,7 @@ canvas{width:100%;aspect-ratio:4/3;background:#fff;border-radius:8px;touch-actio
 <nav class="tabs" id="tabs"></nav>
 <div id="msg" class="warn" role="status"></div>
 <div id="view" style="display:flex;flex-direction:column;gap:12px"></div>
-<p class="mute" style="text-align:center">Site 3D · App Version v4</p>
+<p class="mute" style="text-align:center">Site 3D · App Version v5</p>
 </main>
 <div id="editor" hidden>
 <div class="ebar"><button id="edclose" class="pri">✓ 完成</button><button id="edundo">↶ 復原</button><button id="zout" aria-label="縮小">－</button><button id="zin" aria-label="放大">＋</button><button id="edfit">全圖</button><b id="edtitle"></b></div>
@@ -84,6 +86,12 @@ const ORDER=['w','hl','hr'],WALL={w:'闊度',hl:'高度（左）',hr:'高度（�
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>{const n=parseFloat(v);return isFinite(n)&&n>=0?n:null};
+/* 545+1780 */
+const parse=s=>{const t=String(s??'').replace(/＋/g,'+').replace(/\s/g,'').replace(/\++$/,'');if(!/^\d+(\.\d+)?(\+\d+(\.\d+)?)*$/.test(t))return{v:null,ex:null};return{v:Math.round(t.split('+').reduce((a,b)=>a+ +b,0)*10)/10,ex:t.includes('+')?t:null}};
+const setV=(o,k,str,zero=true)=>{const r=parse(str);o[k]=r.v!=null&&(zero||r.v)?r.v:null;if(o.ex)delete o.ex[k];if(r.ex&&o[k]!=null)(o.ex??={})[k]=r.ex};
+const raw=(o,k)=>o.ex?.[k]??o[k];
+const show=(o,k)=>raw(o,k)??'?';
+const keepEx=(from,to,keys)=>{for(const k of keys){const x=from.ex?.[k];if(typeof x==='string'&&x.length<80&&to[k]!=null&&parse(x).v===to[k]&&parse(x).ex)(to.ex??={})[k]=parse(x).ex}};
 const uid=()=>Math.random().toString(36).slice(2,9);
 const blank=()=>({v:2,example:false,name:'',diag:null,diag2:null,walls:[0,1,2,3].map(()=>({w:null,hl:null,hr:null,photo:null,pw:0,ph:0,els:[],lines:[]}))});
 const obj=(t,o={})=>({id:uid(),t,w:null,h:null,d:null,x:null,z:t==='door'?0:null,cat:'',swing:'L',pin:null,c:null,...PRESET[t],...o});
@@ -101,14 +109,14 @@ const fail=()=>{$('#msg').textContent='無法在此瀏覽器儲存，請到「�
 async function load(){try{const d=await idb();const v=await new Promise(ok=>{const r=d.transaction('k').objectStore('k').get('room');r.onsuccess=()=>ok(r.result);r.onerror=()=>ok(null)});if(valid(v))S=clean(v)}catch(e){}render()}
 const valid=v=>v&&(v.v===1||v.v===2)&&Array.isArray(v.walls)&&v.walls.length===4&&v.walls.every(w=>w&&Array.isArray(w.els)&&Array.isArray(w.lines));
 /* stored or restored data is rebuilt field by field; v1 (one room height, sockets by centre) is converted */
-function clean(v){const s=blank(),old=v.v===1;s.example=!!v.example;s.name=String(v.name||'');s.diag=num(v.diag);s.diag2=num(v.diag2);
+function clean(v){const s=blank(),old=v.v===1;s.example=!!v.example;s.name=String(v.name||'');s.diag=num(v.diag);s.diag2=num(v.diag2);keepEx(v,s,['diag','diag2']);
 const u=n=>Math.min(1,Math.max(0,+n||0)),four=a=>Array.isArray(a)&&a.length===4?a.map(u):null;
-v.walls.forEach((a,i)=>{const b=s.walls[i];b.w=num(a.w);b.hl=num(old?v.H:a.hl);b.hr=num(old?v.H:a.hr);
+v.walls.forEach((a,i)=>{const b=s.walls[i];b.w=num(a.w);b.hl=num(old?v.H:a.hl);b.hr=num(old?v.H:a.hr);keepEx(a,b,['w','hl','hr']);
 if(typeof a.photo==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(a.photo)){b.photo=a.photo;b.pw=num(a.pw)||1;b.ph=num(a.ph)||1}
 for(const e of a.els){let t=e.t==='socket'?'single':e.t;if(!TYPES[t])continue;const bx=four(e.box),pn=Array.isArray(e.pin)&&e.pin.length===2?e.pin.map(u):bx?[bx[0],bx[3]]:null;const o=obj(t,{pin:pn,c:PALETTE.includes(e.c)?e.c:null,swing:e.swing==='R'?'R':'L',cat:CATS.includes(e.cat)?e.cat:''});
 for(const k of['w','h','d','x','z'])if(num(e[k])!=null)o[k]=num(e[k]);
-if(old&&(e.t==='socket'||e.t==='pipe')){if(o.x!=null)o.x=Math.max(0,o.x-o.w/2);if(o.z!=null)o.z=Math.max(0,o.z-o.h/2)}b.els.push(o)}
-for(const l of a.lines){const k=l.k==='h'?'hl':l.k,p=four(l.p);if(p&&[...ORDER,'n'].includes(k))b.lines.push({k,v:num(l.v),p,c:PALETTE.includes(l.c)?l.c:undefined,t:[0,1,2].includes(l.t)?l.t:1})}});return s}
+if(old&&(e.t==='socket'||e.t==='pipe')){if(o.x!=null)o.x=Math.max(0,o.x-o.w/2);if(o.z!=null)o.z=Math.max(0,o.z-o.h/2)}keepEx(e,o,['w','h','d','x','z']);b.els.push(o)}
+for(const l of a.lines){const k=l.k==='h'?'hl':l.k,p=four(l.p);if(p&&[...ORDER,'n'].includes(k))b.lines.push({k,v:num(l.v),p,c:PALETTE.includes(l.c)?l.c:undefined,t:[0,1,2].includes(l.t)?l.t:1});if(k==='n'){const n=b.lines[b.lines.length-1];keepEx(l,n,['v'])}}});return s}
 
 /* geometry: corners clockwise seen from above, y down */
 function circ(a,r0,b,r1){const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy);if(!d||d>r0+r1||d<Math.abs(r0-r1))return null;
@@ -216,7 +224,8 @@ for(const e of els)if(e.t==='beam'||e.t==='column')for(const q of boxPts(f,e))bo
 boxes.sort((a,b)=>a.z-b.z).forEach(b=>{c.globalAlpha=b.a;face(b.q,'#b9a7d0')});c.globalAlpha=1}
 
 /* UI */
-const field=(label,v,attr,st='')=>`<label style="${st}">${label}<input type="number" inputmode="numeric" enterkeyhint="next" min="0" value="${v??''}" ${attr}></label>`;
+const sumText=v=>{const r=parse(v);return r.ex?'= '+r.v:v&&r.v==null?'格式不對':''};
+const field=(label,v,attr,st='')=>`<label style="${st}">${label}<input type="text" inputmode="numeric" enterkeyhint="next" autocomplete="off" data-calc value="${esc(v??'')}" ${attr}><span class="calc"><button type="button" class="plus" data-plus aria-label="加一段">＋</button><small class="sum">${sumText(v)}</small></span></label>`;
 /* ---------- photo marking (same gestures as Site Measure) ---------- */
 const PAL=['#e5141b','#1e6fe8','#1faa3c','#f5c400','#f08a00','#111111'],WF=[.6,1,1.6];
 let sty={c:PAL[0],w:1};
@@ -224,7 +233,9 @@ const imgs=new Map;
 const loadImg=src=>{if(!imgs.has(src))imgs.set(src,new Promise((ok,no)=>{const i=new Image;i.onload=()=>ok(i);i.onerror=no;i.src=src}));return imgs.get(src)};
 const q_=v=>v??'?';
 const nameOf=(w,e)=>TYPES[e.t]+(w.els.filter(a=>a.t===e.t).indexOf(e)+1||w.els.filter(a=>a.t===e.t).length+1);
-const sizeOf=e=>q_(e.w)+'×'+q_(e.h)+(need(e).includes('d')?'×'+q_(e.d):'');
+const sizeOf=e=>show(e,'w')+'×'+show(e,'h')+(need(e).includes('d')?'×'+show(e,'d'):'');
+const totalOf=e=>q_(e.w)+'×'+q_(e.h)+(need(e).includes('d')?'×'+q_(e.d):'');
+const parts=e=>Object.entries(e.ex||{}).map(([k,x])=>LABEL[k]+' '+x).join('；');
 function box(c,lines,x,y,u,angle,fill,ink){c.save();c.translate(x,y);c.rotate(angle);c.font=`600 ${24*u}px system-ui,sans-serif`;
 const W_=Math.max(...lines.map(s=>c.measureText(s).width))+18*u,H_=lines.length*28*u+8*u;c.fillStyle=fill;c.fillRect(-W_/2,-H_/2,W_,H_);c.fillStyle=ink;c.textAlign='center';c.textBaseline='middle';
 lines.forEach((s,i)=>c.fillText(s,0,(i-(lines.length-1)/2)*28*u+u));c.restore();return{x:x-W_/2,y:y-H_/2,w:W_,h:H_}}
@@ -235,11 +246,11 @@ c.lineCap='round';c.lineJoin='round';c.strokeStyle='rgba(255,255,255,.8)';c.line
 function paint(c,i,min=0){const w=S.walls[i],X=w.pw,Y=w.ph,u=Math.max(Math.max(X,Y)/1200,min),hits=[];
 w.lines.forEach((l,n)=>{const[a,b,d,e]=l.p,x1=a*X,y1=b*Y,x2=d*X,y2=e*Y,col=l.c||PAL[0];arrow(c,x1,y1,x2,y2,u,col,WF[l.t??1]);
 let t=Math.atan2(y2-y1,x2-x1);if(t>Math.PI/2+.01)t-=Math.PI;if(t<-Math.PI/2+.01)t+=Math.PI;
-const text=l.k==='n'?String(q_(l.v)):(l.k==='w'?'闊 ':l.k==='hl'?'左高 ':'右高 ')+q_(w[l.k]);
+const text=l.k==='n'?String(show(l,'v')):(l.k==='w'?'闊 ':l.k==='hl'?'左高 ':'右高 ')+show(w,l.k);
 box(c,[text],(x1+x2)/2,(y1+y2)/2,u,t,'#fff','#111');hits.push({line:n,x1,y1,x2,y2})});
 for(const e of w.els){if(!e.pin)continue;const x=e.pin[0]*X,y=e.pin[1]*Y,col=e.c||PAL[0],ly=y<110*u?y+70*u:y-70*u;
 c.strokeStyle=col;c.lineWidth=3*u;c.beginPath();c.moveTo(x,y);c.lineTo(x,ly);c.stroke();c.fillStyle='#fff';c.beginPath();c.arc(x,y,9*u,0,7);c.fill();c.fillStyle=col;c.beginPath();c.arc(x,y,6*u,0,7);c.fill();
-const r=box(c,[nameOf(w,e)+'  '+sizeOf(e),'X '+q_(e.x)+'  Y '+q_(e.z)],x,ly,u,0,'#ffd83d','#111');hits.push({el:e.id,x,y,r})}
+const r=box(c,[nameOf(w,e)+'  '+sizeOf(e),'X '+show(e,'x')+'  Y '+show(e,'z')],x,ly,u,0,'#ffd83d','#111');hits.push({el:e.id,x,y,r})}
 return hits}
 function thumb(){const cv=$('#thumb'),w=S.walls[wi],i=wi;if(!cv||!w.photo)return;loadImg(w.photo).then(im=>{if(!cv.isConnected||i!==wi)return;cv.width=w.pw;cv.height=w.ph;const c=cv.getContext('2d');c.drawImage(im,0,0,w.pw,w.ph);paint(c,i,Math.max(w.pw,w.ph)/800)}).catch(()=>{})}
 async function marked(i){const w=S.walls[i],cv=document.createElement('canvas');cv.width=w.pw;cv.height=w.ph;const c=cv.getContext('2d');c.drawImage(await loadImg(w.photo),0,0,w.pw,w.ph);paint(c,i,Math.max(w.pw,w.ph)/900);return cv.toDataURL('image/jpeg',.88)}
@@ -248,7 +259,7 @@ async function marked(i){const w=S.walls[i],cv=document.createElement('canvas');
 const ed={img:null,tool:null,pts:[],cursor:null,hits:[],history:[],view:{k:1,x:0,y:0}};
 let gest=null,multi=false,lastTap=null;const pointers=new Map,lp={timer:0,active:false,sx:0};
 const cv=$('#cv'),ctx=cv.getContext('2d'),dpr=()=>window.devicePixelRatio||1;
-const snap=()=>{const w=S.walls[wi];ed.history.push(JSON.stringify([w.w,w.hl,w.hr,w.els,w.lines]))};
+const snap=()=>{const w=S.walls[wi];ed.history.push(JSON.stringify([w.w,w.hl,w.hr,w.els,w.lines,w.ex||{}]))};
 const toolName=t=>t.el?TYPES[t.el]:t.move?'移動標籤':t.k==='n'?'加註尺寸線':NO[ORDER.indexOf(t.k)]+' '+WALL[t.k];
 const onePoint=()=>ed.tool&&(ed.tool.el||ed.tool.move);
 function setTool(t){ed.tool=t;ed.pts=[];ed.cursor=null;lp.active=false;edUI()}
@@ -282,17 +293,17 @@ let form=null;
 const closeSheet=()=>{$('#sheet').hidden=true;$('#sheet').innerHTML='';form=null};
 function openSheet(html,ok,extra={}){form={ok,extra};const b=$('#sheet');b.innerHTML=`<form class="card" autocomplete="off">${html}</form>`;b.hidden=false;const f=b.querySelector('input');if(f){f.focus();f.select()}}
 const actions=(extra='')=>`<div class="row">${extra}<button type="button" data-x="cancel">取消</button><button class="pri" type="submit">儲存</button></div>`;
-function objForm(draft,isNew){const w=S.walls[wi],e={...draft},nd=need(e),inp=(label,k)=>field(label,e[k],`name="${k}"`);
+function objForm(draft,isNew){const w=S.walls[wi],e={...draft},nd=need(e),inp=(label,k)=>field(label,raw(e,k),`name="${k}"`);
 openSheet(`<h2>牆 ${W[wi]} · ${esc(nameOf(w,draft))}</h2><span class="mute">尺寸 mm${PRESET[e.t]?'（已填預設值，可改）':''}</span><div class="three">${nd.filter(k=>k!=='x'&&k!=='z').map((k,i)=>inp(NO[i]+' '+LABEL[k],k)).join('')}</div>
 <span class="mute">位置 mm：物件左下角。X 由牆左邊起，Y 由地面起</span><div class="three">${inp('④ X','x')}${inp('⑤ Y','z')}</div>
 ${e.t==='single'||e.t==='double'?`<label>類別（可選）<select name="cat"><option value="">未指定</option>${CATS.map(c=>`<option${e.cat===c?' selected':''}>${c}</option>`).join('')}</select></label>`:''}${e.t==='door'?`<label>鉸位<select name="swing"><option value="L">左</option><option value="R"${e.swing==='R'?' selected':''}>右</option></select></label>`:''}
 ${actions(isNew?'':`${w.photo?'<button type="button" data-x="move">移動標籤</button>':''}<button type="button" data-x="del">刪除</button>`)}`,
-data=>{snap();for(const k of nd)draft[k]=num(data.get(k));if(data.has('cat'))draft.cat=data.get('cat');if(data.has('swing'))draft.swing=data.get('swing');if(isNew)w.els.push(draft);save();done()},
+data=>{snap();for(const k of nd)setV(draft,k,data.get(k));if(data.has('cat'))draft.cat=data.get('cat');if(data.has('swing'))draft.swing=data.get('swing');if(isNew)w.els.push(draft);save();done()},
 {del:()=>{snap();w.els=w.els.filter(a=>a!==draft);save();done()},move:()=>{closeSheet();const t={move:draft.id};$('#editor').hidden?openEditor(t):setTool(t)}})}
 function done(){closeSheet();$('#editor').hidden?render():edUI()}
-function lineForm(n){const w=S.walls[wi],l=w.lines[n],val=l.k==='n'?l.v:w[l.k];
+function lineForm(n){const w=S.walls[wi],l=w.lines[n],val=l.k==='n'?raw(l,'v'):raw(w,l.k);
 openSheet(`<h2>${l.k==='n'?'加註尺寸':WALL[l.k]}</h2>${field('尺寸 mm',val,'name="v"')}${actions('<button type="button" data-x="redraw">重畫</button><button type="button" data-x="del">刪除線</button>')}`,
-data=>{const v=num(data.get('v'));if(!v)return;snap();if(l.k==='n')l.v=v;else w[l.k]=v;save();done()},
+data=>{const x=data.get('v');if(!parse(x).v)return;snap();setV(l.k==='n'?l:w,l.k==='n'?'v':l.k,x,false);save();done()},
 {del:()=>{snap();w.lines.splice(n,1);save();done()},redraw:()=>{snap();w.lines.splice(n,1);save();closeSheet();setTool({k:l.k})}})}
 function nextDim(k){const i=ORDER.indexOf(k);setTool(i>=0&&i<2?{k:ORDER[i+1]}:null)}
 function confirmPoint(){const t=ed.tool,c=ed.cursor,w=S.walls[wi];if(!t||!c)return;const n=[c.x/w.pw,c.y/w.ph];
@@ -300,8 +311,8 @@ if(t.move){const e=w.els.find(e=>e.id===t.move);if(e){snap();e.pin=n;e.c=sty.c;s
 if(t.el){const d=obj(t.el,{pin:n,c:sty.c});setTool(null);objForm(d,true);return}
 if(!ed.pts.length){ed.pts=[{...c}];ed.cursor=null;edUI();return}
 const a=ed.pts[0],p=[a.x/w.pw,a.y/w.ph,...n];
-openSheet(`<h2>${t.k==='n'?'加註尺寸':WALL[t.k]}</h2>${field('尺寸 mm',t.k==='n'?'':w[t.k],'name="v"')}${actions()}`,
-data=>{const v=num(data.get('v'));if(!v)return;snap();if(t.k!=='n'){w[t.k]=v;w.lines=w.lines.filter(l=>l.k!==t.k)}w.lines.push({k:t.k,v,p,c:sty.c,t:sty.w});save();closeSheet();nextDim(t.k)})}
+openSheet(`<h2>${t.k==='n'?'加註尺寸':WALL[t.k]}</h2>${field('尺寸 mm',t.k==='n'?'':raw(w,t.k),'name="v"')}${actions()}`,
+data=>{const x=data.get('v'),r=parse(x);if(!r.v)return;snap();if(t.k!=='n'){setV(w,t.k,x,false);w.lines=w.lines.filter(l=>l.k!==t.k)}w.lines.push({k:t.k,v:r.v,ex:t.k==='n'&&r.ex?{v:r.ex}:undefined,p,c:sty.c,t:sty.w});save();closeSheet();nextDim(t.k)})}
 function tapMark(p){const near=28*dpr()/ed.view.k,w=S.walls[wi];
 for(const h of[...ed.hits].reverse()){if(h.el){const r=h.r;if(Math.hypot(p.x-h.x,p.y-h.y)<near||(p.x>r.x&&p.x<r.x+r.w&&p.y>r.y&&p.y<r.y+r.h)){objForm(w.els.find(e=>e.id===h.el),false);return}}
 else{const dx=h.x2-h.x1,dy=h.y2-h.y1,t=Math.max(0,Math.min(1,((p.x-h.x1)*dx+(p.y-h.y1)*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(p.x-h.x1-t*dx,p.y-h.y1-t*dy)<near){lineForm(h.line);return}}}}
@@ -329,19 +340,21 @@ cv.addEventListener('wheel',e=>{e.preventDefault();const p=point(e);zoomAt(Math.
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('resize',()=>{if(!$('#editor').hidden)draw()});
 
+document.addEventListener('mousedown',ev=>{if(ev.target.closest('.plus'))ev.preventDefault()});
+document.addEventListener('input',ev=>{const t=ev.target;if('calc'in t.dataset)t.closest('label').querySelector('.sum').textContent=sumText(t.value)});
 document.addEventListener('submit',ev=>{ev.preventDefault();if(form)form.ok(new FormData(ev.target))});
 const refresh=()=>{thumb();const p=$('#probs');if(p)p.innerHTML=probHTML()};
 const probHTML=()=>{const g=geom();return[...(g.err?[g.err]:g.notes),...problems()].map(esc).join('<br>')};
-const guideHTML=()=>`<div class="guide"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b>輸入指引</b><button id="gt">${guide?'收起':'展開'}</button></div>${guide?`<div class="gbody"><svg viewBox="0 0 92 74" width="92" height="74" aria-label="X 軸向右，Y 軸向上，左下角為 0"><path d="M14 68V8M14 8l-4 8M14 8l4 8" stroke="#2f55d4" stroke-width="2.5" fill="none"/><path d="M6 60H80M80 60l-8-4M80 60l-8 4" stroke="#e02424" stroke-width="2.5" fill="none"/><text x="22" y="14" font-size="12" fill="#2f55d4">Y</text><text x="83" y="64" font-size="12" fill="#e02424">X</text><text x="2" y="72" font-size="11" fill="currentColor">0</text></svg><div><p><b>X = 0</b> 牆左邊，<b>Y = 0</b> 地面</p><p>牆身：① 闊度 → ② 高(左) → ③ 高(右)</p><p>物件尺寸：① 長 → ② 高 → ③ 深</p><p>物件位置：④ X → ⑤ Y（物件左下角）</p><p>相片：長按放十字，雙擊確定</p></div></div>`:''}</div>`;
+const guideHTML=()=>`<div class="guide"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b>輸入指引</b><button id="gt">${guide?'收起':'展開'}</button></div>${guide?`<div class="gbody"><svg viewBox="0 0 92 74" width="92" height="74" aria-label="X 軸向右，Y 軸向上，左下角為 0"><path d="M14 68V8M14 8l-4 8M14 8l4 8" stroke="#2f55d4" stroke-width="2.5" fill="none"/><path d="M6 60H80M80 60l-8-4M80 60l-8 4" stroke="#e02424" stroke-width="2.5" fill="none"/><text x="22" y="14" font-size="12" fill="#2f55d4">Y</text><text x="83" y="64" font-size="12" fill="#e02424">X</text><text x="2" y="72" font-size="11" fill="currentColor">0</text></svg><div><p><b>X = 0</b> 牆左邊，<b>Y = 0</b> 地面</p><p>牆身：① 闊度 → ② 高(左) → ③ 高(右)</p><p>物件尺寸：① 長 → ② 高 → ③ 深</p><p>物件位置：④ X → ⑤ Y（物件左下角）</p><p>相片：長按放十字，雙擊確定</p><p>分段量度：545＋1780（按欄下「＋」）</p></div></div>`:''}</div>`;
 function capture(){const w=S.walls[wi];
-let h=guideHTML()+`<div class="card"><h2>房間資料</h2><div class="grid"><label>房間名稱<input data-s="name" value="${esc(S.name)}"></label>${field('對角線 1（選填）',S.diag,'data-s="diag"')}${field('對角線 2（選填，覆核）',S.diag2,'data-s="diag2"')}</div><p class="mute">對角線 1：牆 A 左角 → 牆 B 右角。對角線 2：牆 A 右角 → 牆 C 右角。</p></div>
+let h=guideHTML()+`<div class="card"><h2>房間資料</h2><div class="grid"><label>房間名稱<input data-s="name" value="${esc(S.name)}"></label>${field('對角線 1（選填）',raw(S,'diag'),'data-s="diag"')}${field('對角線 2（選填，覆核）',raw(S,'diag2'),'data-s="diag2"')}</div><p class="mute">對角線 1：牆 A 左角 → 牆 B 右角。對角線 2：牆 A 右角 → 牆 C 右角。</p></div>
 <div class="row">${[0,1,2,3].map(i=>{const a=S.walls[i];return`<button data-w="${i}" class="${i===wi?'on':''}" style="flex:1">牆 ${W[i]}${a.photo&&a.w&&a.hl&&a.hr?' ✓':''}</button>`}).join('')}</div>
 <div class="card"><p class="mute">面向牆 ${W[wi]}${wi?'（由上一面牆向右轉）':'（建議由入門對面開始，之後向右轉）'}。先拍照作紀錄。</p>
 <div class="grid"><label>${w.photo?'重新拍照':'拍照'}<input type="file" accept="image/*" capture="environment" id="cam"></label><label>從相簿揀<input type="file" accept="image/*" id="file"></label></div>`;
 if(w.photo)h+=`<button class="pri" id="opened">✎ 標示相片（尺寸、物件標籤）</button><canvas id="thumb" role="img" aria-label="牆 ${W[wi]} 標示相片，點按開啟標示"></canvas>`;
-h+=`<div class="walls">${ORDER.map((k,i)=>field(NO[i]+' '+WALL[k],w[k],`data-wf="${k}"`)).join('')}</div></div>
+h+=`<div class="walls">${ORDER.map((k,i)=>field(NO[i]+' '+WALL[k],raw(w,k),`data-wf="${k}"`)).join('')}</div></div>
 <div class="card"><h2>牆 ${W[wi]} 物件清單（${w.els.length}）</h2>`;
-if(w.els.length)h+=`<div class="list"><div class="li head"><span>物件</span><span>長×高×深</span><span>位置 X, Y</span></div>${w.els.map(e=>`<button class="li" data-edit="${e.id}"><span>${esc(nameOf(w,e))}${e.cat?'<br><small>'+esc(e.cat)+'</small>':''}</span><span>${sizeOf(e)}</span><span>${q_(e.x)}, ${q_(e.z)}</span></button>`).join('')}</div><p class="mute">點一行可修改或刪除。</p>`;
+if(w.els.length)h+=`<div class="list"><div class="li head"><span>物件</span><span>長×高×深</span><span>位置 X, Y</span></div>${w.els.map(e=>`<button class="li" data-edit="${e.id}"><span>${esc(nameOf(w,e))}${e.cat?'<br><small>'+esc(e.cat)+'</small>':''}</span><span>${totalOf(e)}</span><span>${q_(e.x)}, ${q_(e.z)}</span>${e.ex&&parts(e)?`<small class="parts">分段：${esc(parts(e))}</small>`:''}</button>`).join('')}</div><p class="mute">點一行可修改或刪除。</p>`;
 else h+=`<p class="mute">未有物件。${w.photo?'在「標示相片」內加標籤，或用下面按鈕直接輸入。':'用下面按鈕加入。'}</p>`;
 return h+`<div class="row">${Object.entries(TYPES).map(([k,v])=>`<button data-add="${k}">＋${v}</button>`).join('')}</div></div><p class="warn" id="probs">${probHTML()}</p>`}
 const bytes=u=>Uint8Array.from(atob(u.split(',')[1]),c=>c.charCodeAt(0));
@@ -360,6 +373,7 @@ V.innerHTML=h;if(tab===0)thumb();const cv=$('#cv3d');if(cv){draw3d(cv,g);let las
 const reset=()=>{closeSheet()};
 document.addEventListener('click',ev=>{if(ev.target.id==='thumb'){openEditor();return}
 const t=ev.target.closest('button');if(!t)return;const w=S.walls[wi],d=t.dataset;
+if('plus'in d){ev.preventDefault();const i=t.closest('label').querySelector('input');if(i.value&&!/[+＋]\s*$/.test(i.value))i.value+='+';i.focus();i.setSelectionRange(i.value.length,i.value.length);return}
 if(d.x){if(d.x==='cancel'){closeSheet();if(!$('#editor').hidden)setTool(null)}else form.extra[d.x]()}
 else if(d.col){sty.c=d.col;edUI()}
 else if(d.th){sty.w=+d.th;edUI()}
@@ -369,7 +383,7 @@ else if(t.id==='okpt')confirmPoint();
 else if(t.id==='skip')nextDim(ed.tool.k);
 else if(t.id==='stop')setTool(null);
 else if(t.id==='edclose')closeEditor();
-else if(t.id==='edundo'){const s=ed.history.pop();if(s){[w.w,w.hl,w.hr,w.els,w.lines]=JSON.parse(s);save();edUI()}}
+else if(t.id==='edundo'){const s=ed.history.pop();if(s){[w.w,w.hl,w.hr,w.els,w.lines,w.ex]=JSON.parse(s);save();edUI()}}
 else if(t.id==='edfit')fit();
 else if(t.id==='zin')zoomAt(1.6,cv.width/2,cv.height/2);
 else if(t.id==='zout')zoomAt(1/1.6,cv.width/2,cv.height/2);
@@ -387,7 +401,7 @@ else if(t.id==='xbk')give('site3d-backup.json',JSON.stringify(S));
 else if(t.id==='xzip')exportZip()});
 document.addEventListener('input',ev=>{const t=ev.target,d=t.dataset,w=S.walls[wi];
 if(t.closest('#sheet'))return;
-if(d.s)S[d.s]=d.s==='name'?t.value:num(t.value)||null;else if(d.wf)w[d.wf]=num(t.value)||null;else if(d.e){const e=w.els.find(e=>e.id===d.e);if(!e)return;e[d.f]=d.f==='swing'||d.f==='cat'?t.value:num(t.value)}else return;save();refresh()});
+if(d.s==='name')S.name=t.value;else if(d.s)setV(S,d.s,t.value,false);else if(d.wf)setV(w,d.wf,t.value,false);else if(d.e){const e=w.els.find(e=>e.id===d.e);if(!e)return;e[d.f]=d.f==='swing'||d.f==='cat'?t.value:num(t.value)}else return;save();refresh()});
 document.addEventListener('change',ev=>{const t=ev.target,f=t.files&&t.files[0];
 if((t.id==='file'||t.id==='cam')&&f){const i=wi,url=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,2400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const w=S.walls[i];w.photo=c.toDataURL('image/jpeg',.82);w.pw=c.width;w.ph=c.height;w.lines=[];w.els.forEach(e=>e.pin=null);URL.revokeObjectURL(url);save();wi=i;render();openEditor(w.w&&w.hl&&w.hr?null:{k:'w'})};im.onerror=()=>{$('#msg').textContent='讀不到這張相片，請改用 JPEG。'};im.src=url}
 if(t.id==='restore'&&f)f.text().then(s=>{const v=JSON.parse(s);if(!valid(v))throw 0;S=clean(v);save();tab=0;reset();render()}).catch(()=>{$('#msg').textContent='這不是本 App 的備份檔。'})});
